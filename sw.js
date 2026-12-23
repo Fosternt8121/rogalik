@@ -1,4 +1,6 @@
-const CACHE_NAME = 'dungeon-delver-v1';
+// sw.js
+
+const CACHE_NAME = 'dungeon-delver-v2';
 
 const ASSETS = [
   './',
@@ -15,6 +17,7 @@ const ASSETS = [
   './js/cards.js',
   './js/meta.js',
   './js/ui.js',
+  './js/sprites.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
