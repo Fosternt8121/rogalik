@@ -1,17 +1,16 @@
 // js/main.js
 
-import { VIEW_W, VIEW_H, TILE, now, clamp, dist, norm, rand, randInt } from './utils.js';
-import { initInput, getMoveVector, getAimVector, consumeDash, input } from './input.js';
-import { generateRoom, resolveCircle, ROOM_W, ROOM_H, pickSpawnPoints } from './rooms.js';
+import { VIEW_W, VIEW_H, TILE, now, clamp, dist, norm, rand } from './utils.js';
+import { initInput, getMoveVector, getAimVector, consumeDash } from './input.js';
+import { generateRoom, ROOM_W, ROOM_H, pickSpawnPoints } from './rooms.js';
 import { createPlayer, updatePlayer, playerCanShoot, resetShootCooldown, damagePlayer } from './player.js';
 import { createBullet, updateBullets, pruneBullets } from './bullets.js';
 import {
-  ENEMY_TYPES, spawnEnemy, updateEnemy, damageEnemy,
-  handleEnemyDeath, checkExplosion
+  spawnEnemy, updateEnemy, damageEnemy, handleEnemyDeath, checkExplosion
 } from './enemies.js';
 import { pickCards, applyCard } from './cards.js';
 import {
-  loadMeta, saveMeta, addDust, buyUpgrade, upgradeCost,
+  loadMeta, addDust, buyUpgrade, upgradeCost,
   getUpgradeDefs, applyMetaToPlayer, recordRun
 } from './meta.js';
 import {
@@ -19,7 +18,7 @@ import {
   drawMainMenu, drawUpgradesMenu, hitTestButton, getCardAt
 } from './ui.js';
 import {
-  drawSprite, drawTileSprite, PAL,
+  drawSprite, drawTileSprite,
   PLAYER_IDLE, PLAYER_WALK1, PLAYER_WALK2,
   SLIME, SHOOTER, KAMIKAZE, TANK, FLYER, SUMMONER, SHIELDED, GHOST, SPIDER,
   WALL_TILE, FLOOR_TILES
@@ -57,8 +56,6 @@ const state = {
   playerAnimTime: 0,
   playerMoving: false
 };
-
-// ============ ЧАСТИЦЫ ============
 
 function spawnParticles(x, y, opts = {}) {
   const count = opts.count ?? 6;
@@ -110,8 +107,6 @@ function updateParticles(dt) {
 function spawnFloater(x, y, text, color) {
   state.floaters.push({ x, y, text, color: color ?? '#ffd060', life: 0.7, maxLife: 0.7 });
 }
-
-// ============ ЗАПУСК ЗАБЕГА ============
 
 function startRun() {
   state.room = generateRoom();
@@ -173,8 +168,6 @@ function spawnSummon(type, x, y) {
   spawnParticles(x, y, { count: 5, colors: ['#40c0c0', '#ffffff'], speedMax: 30, life: 0.3 });
 }
 
-// ============ ОБНОВЛЕНИЕ ============
-
 function updatePlaying(dt) {
   state.time += dt;
   if (state.shake > 0) state.shake -= dt;
@@ -199,14 +192,12 @@ function updatePlaying(dt) {
   state.playerMoving = moved && state.player.dashTime <= 0;
   if (state.playerMoving) state.playerAnimTime += dt;
 
-  // пыль при движении
   if (state.playerMoving && Math.random() < 0.3) {
     spawnParticles(state.player.x, state.player.y + 4, {
       count: 1, colors: ['#3a3a52', '#5a5a7a'], speedMax: 15, life: 0.3, size: 1
     });
   }
 
-  // стрельба
   if (aim.active && playerCanShoot(state.player)) {
     resetShootCooldown(state.player);
     const count = state.player.bulletCount;
@@ -243,7 +234,6 @@ function updatePlaying(dt) {
 
   spawnFromQueue(dt);
 
-  // враги
   for (const e of state.enemies) {
     updateEnemy(e, dt, state.room, state.player, state.enemyBullets, spawnSummon);
     if (e.explodeNow) {
@@ -294,7 +284,6 @@ function updatePlaying(dt) {
   updateBullets(state.bullets, dt, state.room);
   updateBullets(state.enemyBullets, dt, state.room);
 
-  // пули игрока → враги
   for (const b of state.bullets) {
     if (b.dead) continue;
     for (const e of state.enemies) {
@@ -324,7 +313,6 @@ function updatePlaying(dt) {
     }
   }
 
-  // вражеские пули → игрок
   for (const b of state.enemyBullets) {
     if (b.dead) continue;
     if (dist(b.x, b.y, state.player.x, state.player.y) < b.r + state.player.r) {
@@ -341,19 +329,16 @@ function updatePlaying(dt) {
   pruneBullets(state.bullets);
   pruneBullets(state.enemyBullets);
 
-  // чистка мёртвых
   let w = 0;
   for (let i = 0; i < state.enemies.length; i++) {
     if (!state.enemies[i].dead) state.enemies[w++] = state.enemies[i];
   }
   state.enemies.length = w;
 
-  // реген
   if (state.player.regen > 0 && state.player.hp < state.player.maxHp) {
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + state.player.regen * dt);
   }
 
-  // камера
   const targetCamX = state.player.x - VIEW_W / 2;
   const targetCamY = state.player.y - VIEW_H / 2;
   state.camera.x = targetCamX;
@@ -367,7 +352,6 @@ function updatePlaying(dt) {
 
   updateParticles(dt);
 
-  // зачистка
   if (!state.room.cleared && state.enemies.length === 0 && state.roomSpawnQueue.every((s) => s.spawned)) {
     state.room.cleared = true;
     state.roomsCleared++;
@@ -377,7 +361,6 @@ function updatePlaying(dt) {
     state.screen = 'cardChoice';
   }
 
-  // смерть
   if (state.player.hp <= 0) {
     state.player.hp = 0;
     addDust(meta, state.dustThisRun);
@@ -389,8 +372,6 @@ function updatePlaying(dt) {
     state.screen = 'gameover';
   }
 }
-
-// ============ ОТРИСОВКА ============
 
 function getEnemySprite(type) {
   switch (type) {
@@ -425,7 +406,6 @@ function drawRoomBg() {
       if (wall) {
         drawTileSprite(ctx, WALL_TILE, px, py);
       } else {
-        // случайный пол
         const idx = ((tx * 7 + ty * 13) % 4 === 0) ? (tx + ty) % FLOOR_TILES.length : 0;
         drawTileSprite(ctx, FLOOR_TILES[idx], px, py);
       }
@@ -438,17 +418,14 @@ function drawPlayerSprite() {
   const sx = Math.round(p.x - state.camera.x);
   const sy = Math.round(p.y - state.camera.y) - 2;
 
-  // тень
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.beginPath();
   ctx.ellipse(sx, sy + 7, 6, 2.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // мигание неуязвимости
   const flicker = p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0;
   if (flicker && p.invuln > 0.4) return;
 
-  // анимация
   let sprite = PLAYER_IDLE;
   if (p.dashTime > 0) {
     sprite = PLAYER_WALK2;
@@ -459,7 +436,6 @@ function drawPlayerSprite() {
 
   const flipX = Math.cos(p.facing) < -0.1;
 
-  // свечение вокруг игрока
   const glowRadius = 14 + Math.sin(state.time * 4) * 1.5;
   const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowRadius);
   grad.addColorStop(0, 'rgba(255,180,100,0.35)');
@@ -472,7 +448,6 @@ function drawPlayerSprite() {
     tint: p.invuln > 0 && flicker ? '#ffffff' : null
   });
 
-  // индикатор рывка
   if (p.dashCooldown > 0) {
     const ratio = 1 - p.dashCooldown / p.dashCd;
     ctx.fillStyle = '#0b0b12';
@@ -500,7 +475,6 @@ function drawEnemySprites() {
       continue;
     }
 
-    // тень
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
     ctx.ellipse(sx, sy + e.r - 1, e.r, e.r * 0.4, 0, 0, Math.PI * 2);
@@ -512,7 +486,6 @@ function drawEnemySprites() {
 
     drawSprite(ctx, sprite, sx, sy, { flipX, tint });
 
-    // HP бар
     if (e.maxHp >= 4 && e.hp < e.maxHp) {
       const w = Math.max(6, e.r * 2);
       const bx = sx - Math.floor(w / 2);
@@ -534,7 +507,6 @@ function drawBulletsWithSprites() {
     if (b.dead) continue;
     const sx = Math.round(b.x - camX);
     const sy = Math.round(b.y - camY);
-    // свечение
     ctx.fillStyle = 'rgba(255,208,96,0.3)';
     ctx.fillRect(sx - b.r - 1, sy - b.r - 1, b.r * 2 + 2, b.r * 2 + 2);
     ctx.fillStyle = b.color;
@@ -578,41 +550,6 @@ function drawParticles() {
   }
 }
 
-function drawHUD() {
-  const p = state.player;
-  const hpX = 6;
-  const hpY = 6;
-
-  // фон HUD
-  drawPanel(ctx, 2, 2, 60, 20, { bg: 'rgba(11,11,18,0.7)', border: '#2a2a3a', borderLight: '#3a3a52' });
-
-  // сердца
-  for (let i = 0; i < Math.floor(p.maxHp); i++) {
-    const x = hpX + i * 6;
-    const filled = i < Math.ceil(p.hp);
-    drawHeart(ctx, x, hpY, filled ? '#e04040' : '#402020', filled ? '#ff6060' : '#602020');
-  }
-
-  // щит
-  if (p.maxShield > 0) {
-    for (let i = 0; i < p.maxShield; i++) {
-      ctx.fillStyle = i < p.shield ? '#80d0ff' : '#203040';
-      ctx.fillRect(hpX + i * 4, hpY + 9, 3, 3);
-    }
-  }
-
-  // таймер + комната
-  drawPixelText(ctx, `ВРЕМЯ ${state.time.toFixed(1)}`, VIEW_W - 6, 6, {
-    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
-  });
-  drawPixelText(ctx, `КОМН ${state.roomsCleared + 1}`, VIEW_W - 6, 14, {
-    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
-  });
-  drawPixelText(ctx, `ВРАГИ ${state.enemies.length}`, VIEW_W - 6, 22, {
-    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
-  });
-}
-
 function drawHeart(ctx, x, y, main, hi) {
   ctx.fillStyle = main;
   ctx.fillRect(x, y + 1, 1, 1);
@@ -622,6 +559,37 @@ function drawHeart(ctx, x, y, main, hi) {
   ctx.fillStyle = hi;
   ctx.fillRect(x, y + 1, 1, 1);
   ctx.fillRect(x, y + 2, 1, 1);
+}
+
+function drawHUD() {
+  const p = state.player;
+  const hpX = 6;
+  const hpY = 6;
+
+  drawPanel(ctx, 2, 2, 60, 20, { bg: 'rgba(11,11,18,0.7)', border: '#2a2a3a', borderLight: '#3a3a52' });
+
+  for (let i = 0; i < Math.floor(p.maxHp); i++) {
+    const x = hpX + i * 6;
+    const filled = i < Math.ceil(p.hp);
+    drawHeart(ctx, x, hpY, filled ? '#e04040' : '#402020', filled ? '#ff6060' : '#602020');
+  }
+
+  if (p.maxShield > 0) {
+    for (let i = 0; i < p.maxShield; i++) {
+      ctx.fillStyle = i < p.shield ? '#80d0ff' : '#203040';
+      ctx.fillRect(hpX + i * 4, hpY + 9, 3, 3);
+    }
+  }
+
+  drawPixelText(ctx, `ВРЕМЯ ${state.time.toFixed(1)}`, VIEW_W - 6, 6, {
+    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
+  });
+  drawPixelText(ctx, `КОМН ${state.roomsCleared + 1}`, VIEW_W - 6, 14, {
+    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
+  });
+  drawPixelText(ctx, `ВРАГИ ${state.enemies.length}`, VIEW_W - 6, 22, {
+    align: 'right', color: '#a0a0b0', scale: 1, shadow: '#0b0b12'
+  });
 }
 
 function render() {
@@ -634,14 +602,10 @@ function render() {
     return;
   }
 
-  // тряска
   ctx.save();
   if (state.shake > 0) {
     const s = state.shake * 8;
-    ctx.translate(
-      Math.round(rand(-s, s)),
-      Math.round(rand(-s, s))
-    );
+    ctx.translate(Math.round(rand(-s, s)), Math.round(rand(-s, s)));
   }
 
   drawRoomBg();
@@ -661,8 +625,6 @@ function render() {
     drawGameOver(ctx, state.time, state.kills, state.dustThisRun);
   }
 }
-
-// ============ ВВОД ============
 
 function screenToCanvas(clientX, clientY) {
   const r = canvas.getBoundingClientRect();
@@ -715,6 +677,25 @@ function updateHover(mx, my) {
   }
 }
 
+function chooseCard(idx) {
+  if (idx < 0 || idx >= state.cardsOnScreen.length) return;
+  applyCard(state.player, state.cardsOnScreen[idx]);
+  state.cardsOnScreen = [];
+  const clearedCount = state.roomsCleared;
+  state.room = generateRoom();
+  state.player.x = state.room.center.x;
+  state.player.y = state.room.center.y;
+  if (state.player.maxShield > 0) state.player.shield = state.player.maxShield;
+  state.enemies = [];
+  state.bullets = [];
+  state.enemyBullets = [];
+  state.particles = [];
+  state.floaters = [];
+  state.roomSpawnQueue = buildSpawnQueue(clearedCount);
+  state.room.cleared = state.roomSpawnQueue.length === 0;
+  state.screen = 'playing';
+}
+
 function handleClick(mx, my) {
   if (state.screen === 'menu') {
     const cx = VIEW_W / 2;
@@ -745,25 +726,6 @@ function handleClick(mx, my) {
   }
 }
 
-function chooseCard(idx) {
-  if (idx < 0 || idx >= state.cardsOnScreen.length) return;
-  applyCard(state.player, state.cardsOnScreen[idx]);
-  state.cardsOnScreen = [];
-  const clearedCount = state.roomsCleared;
-  state.room = generateRoom();
-  state.player.x = state.room.center.x;
-  state.player.y = state.room.center.y;
-  if (state.player.maxShield > 0) state.player.shield = state.player.maxShield;
-  state.enemies = [];
-  state.bullets = [];
-  state.enemyBullets = [];
-  state.particles = [];
-  state.floaters = [];
-  state.roomSpawnQueue = buildSpawnQueue(clearedCount);
-  state.room.cleared = state.roomSpawnQueue.length === 0;
-  state.screen = 'playing';
-}
-
 canvas.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
   const pos = screenToCanvas(e.clientX, e.clientY);
@@ -790,8 +752,6 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' || e.code === 'Enter') startRun();
   }
 });
-
-// ============ ЦИКЛ ============
 
 let last = now();
 function loop(t) {
